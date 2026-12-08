@@ -214,7 +214,12 @@ export function useCalendarScroll({
   }, [getStickyOffset]);
 
   useEffect(() => {
-    if (isLoading || didScrollToCurrentMonthRef.current) return;
+    if (isLoading) {
+      // The month list unmounts while loading, which drops the page back to the top.
+      didScrollToCurrentMonthRef.current = false;
+      return;
+    }
+    if (didScrollToCurrentMonthRef.current) return;
     const monthList = monthListRef.current;
     const currentMonth = monthAnchorRefs.current.get(currentMonthKey);
     if (!monthList || !currentMonth) return;

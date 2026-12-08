@@ -54,7 +54,7 @@ const TOUR_STEPS: TourStep[] = [
 ];
 
 interface TourProps {
-  onClose: (completed: boolean) => void;
+  onClose: () => void;
 }
 
 interface SpotlightRect {
@@ -229,7 +229,7 @@ export function Tour({ onClose }: TourProps) {
     if (currentStep < TOUR_STEPS.length - 1) {
       setCurrentStep((s) => s + 1);
     } else {
-      closeTour(true);
+      closeTour();
     }
   };
 
@@ -239,10 +239,10 @@ export function Tour({ onClose }: TourProps) {
     }
   };
 
-  const closeTour = (completed: boolean) => {
+  const closeTour = () => {
     setIsExiting(true);
     setTimeout(() => {
-      onClose(completed);
+      onClose();
     }, 250);
   };
 
@@ -300,7 +300,7 @@ export function Tour({ onClose }: TourProps) {
         >
           <button
             className="tour-close"
-            onClick={() => closeTour(false)}
+            onClick={closeTour}
             aria-label="Close tour"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">

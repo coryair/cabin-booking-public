@@ -8,6 +8,7 @@ import { reservationsApi } from "./api/reservations";
 import { authApi } from "./api/auth";
 import { AppLink } from "./components/AppLink";
 import { navigateTo, useBrowserLocation, type BrowserLocation } from "./routing";
+import { hasSeenTourLocally, markTourSeenLocally } from "./utils/tourSeen";
 
 const LoginPage = lazy(() => import("./components/LoginPage").then((module) => ({ default: module.LoginPage })));
 const AcceptInvitation = lazy(() => import("./components/AcceptInvitation").then((module) => ({ default: module.AcceptInvitation })));
@@ -232,19 +233,22 @@ function AppShell({ location }: { location: BrowserLocation }) {
 
   const hasAdminAccess = isAnalytics || isAdmin || isSuperadmin;
 
-  // Show tour on first login (if not yet seen per DB flag)
+  // Show tour on first login. The server flag is authoritative; the local flag
+  // covers deployments whose data resets (the demo) and dismissals whose
+  // request has not landed yet.
+  const shareholderId = shareholder?.id;
+  const tourSeen = shareholder?.tour_seen;
   useEffect(() => {
-    if (isAuthenticated && shareholder && !isViewer && !shareholder.tour_seen) {
-      const timer = setTimeout(() => setShowTour(true), 600);
-      return () => clearTimeout(timer);
-    }
-  }, [isAuthenticated, shareholder, isViewer]);
+    if (!isAuthenticated || shareholderId === undefined || isViewer || tourSeen) return;
+    if (hasSeenTourLocally(shareholderId)) return;
+    const timer = setTimeout(() => setShowTour(true), 600);
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, shareholderId, tourSeen, isViewer]);
 
-  const handleTourClose = (completed: boolean) => {
+  const handleTourClose = () => {
     setShowTour(false);
-    if (completed) {
-      void authApi.markTourSeen();
-    }
+    if (shareholderId !== undefined) markTourSeenLocally(shareholderId);
+    if (!tourSeen) void authApi.markTourSeen().catch(() => {});
   };
 
   const isAdminRoute = location.pathname.startsWith('/admin');
