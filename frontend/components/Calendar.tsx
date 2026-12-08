@@ -399,6 +399,7 @@ export function Calendar({ effectiveToday }: CalendarProps) {
                 key={key}
                 ref={(element) => registerMonthAnchor(key, element)}
                 className="calendar-month-anchor"
+                data-current-month={key === calendarWindow.currentMonthKey ? "true" : undefined}
               >
                 <CalendarMonth
                   year={year}

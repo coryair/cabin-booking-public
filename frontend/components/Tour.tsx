@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getZoom } from "../utils";
+import { scrollCalendarMonthIntoContainer } from "../utils/scrollCalendarMonth";
 
 interface TourStep {
   target: string; // CSS selector
@@ -31,7 +32,7 @@ const TOUR_STEPS: TourStep[] = [
     placement: "bottom",
   },
   {
-    target: ".calendar-month-anchor:first-child",
+    target: ".calendar-month-anchor[data-current-month='true'], .calendar-month-anchor:first-child",
     title: "Select Your Dates",
     content:
       "Tap a date to start your selection, then tap another date to set your range. The booking form will open automatically.",
@@ -125,6 +126,40 @@ function getTooltipPosition(
   return { top, left };
 }
 
+function scrollTargetIntoView(el: Element) {
+  // Elements inside the fixed header or mobile bottom nav are already in the viewport.
+  if (el.closest(".app-header, .mobile-bottom-nav")) return;
+
+  const isDesktop = window.matchMedia("(min-width: 1025px)").matches;
+  if (!isDesktop) {
+    const monthList = el.closest<HTMLElement>(".calendar-month-pair");
+    if (monthList) {
+      scrollCalendarMonthIntoContainer(monthList, el);
+      return;
+    }
+    el.scrollIntoView({ behavior: "auto", block: "nearest" });
+    return;
+  }
+
+  const header = document.querySelector<HTMLElement>(".app-header");
+  const headerBottom = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+  const stickyTools = el.closest(".calendar-month-pair")
+    ? document.querySelector<HTMLElement>(".calendar-sticky-tools")
+    : null;
+  const topClearance = stickyTools
+    ? Math.max(headerBottom, stickyTools.getBoundingClientRect().bottom)
+    : headerBottom;
+
+  const rect = el.getBoundingClientRect();
+  const margin = 16;
+  const needsScroll =
+    rect.top < topClearance + margin || rect.bottom > window.innerHeight - margin;
+  if (!needsScroll) return;
+
+  const targetScrollY = Math.max(0, window.scrollY + rect.top - topClearance - margin);
+  window.scrollTo({ top: targetScrollY, behavior: "auto" });
+}
+
 export function Tour({ onClose }: TourProps) {
   const [currentStep, setCurrentStep] = useState(0);
   const [spotlight, setSpotlight] = useState<SpotlightRect | null>(null);
@@ -147,7 +182,7 @@ export function Tour({ onClose }: TourProps) {
     return null;
   }, []);
 
-  const positionStep = useCallback(() => {
+  const measureStep = useCallback(() => {
     const tooltipWidth = tooltipRef.current?.offsetWidth || 320;
     const tooltipHeight = tooltipRef.current?.offsetHeight || 200;
     const zoom = getZoom();
@@ -172,33 +207,38 @@ export function Tour({ onClose }: TourProps) {
       return;
     }
 
-    // Scroll element into view if needed
-    el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const rect = getSpotlightRect(el);
+    setSpotlight(rect);
 
-    // Wait for scroll to settle
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const rect = getSpotlightRect(el!);
-        setSpotlight(rect);
-
-        const pos = getTooltipPosition(
-          rect,
-          step.placement,
-          tooltipRef.current
-        );
-        setTooltipPos(pos);
-      });
-    });
+    const pos = getTooltipPosition(
+      rect,
+      step.placement,
+      tooltipRef.current
+    );
+    setTooltipPos(pos);
   }, [findTargetElement, step.placement, step.target]);
+
+  const positionStep = useCallback(() => {
+    if (step.target) {
+      const el = findTargetElement(step.target);
+      if (el) {
+        scrollTargetIntoView(el);
+      }
+    }
+
+    // Measure after layout reflects any scroll update
+    requestAnimationFrame(() => {
+      measureStep();
+    });
+  }, [findTargetElement, measureStep, step.target]);
 
   useEffect(() => {
     // Small delay to let the page render
     const timer = setTimeout(() => {
       setIsVisible(true);
-      positionStep();
     }, 300);
     return () => clearTimeout(timer);
-  }, [positionStep]);
+  }, []);
 
   useEffect(() => {
     if (isVisible) {
@@ -206,12 +246,17 @@ export function Tour({ onClose }: TourProps) {
     }
   }, [isVisible, positionStep]);
 
-  // Reposition on resize
+  // Reposition on resize and scroll
   useEffect(() => {
-    const handleResize = () => positionStep();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [positionStep]);
+    if (!isVisible) return;
+    const handleReposition = () => measureStep();
+    window.addEventListener("resize", handleReposition);
+    window.addEventListener("scroll", handleReposition, { passive: true });
+    return () => {
+      window.removeEventListener("resize", handleReposition);
+      window.removeEventListener("scroll", handleReposition);
+    };
+  }, [isVisible, measureStep]);
 
   // Reposition after tooltip renders (to get accurate dimensions)
   useEffect(() => {
